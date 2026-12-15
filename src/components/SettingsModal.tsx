@@ -66,6 +66,16 @@ function GamesEditor({ games, onChanged }: { games: Game[]; onChanged: () => voi
               🗑️
             </button>
           </div>
+          <textarea
+            className="input resize-none text-sm"
+            rows={2}
+            placeholder="Game description or rules (shown on full-screen intro)…"
+            defaultValue={g.description ?? ''}
+            onBlur={(e) => {
+              const description = e.target.value.trim() || null
+              if (description !== (g.description ?? null)) run(() => updateGame(g.id, { description }), onChanged)
+            }}
+          />
           <div className="flex flex-wrap items-center gap-2 pl-1">
             <span className="text-xs font-bold uppercase tracking-wider text-white/60">Background:</span>
             <GameBackgroundPicker game={g} onChanged={onChanged} />

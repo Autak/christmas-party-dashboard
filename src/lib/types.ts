@@ -12,6 +12,7 @@ export interface Player {
 export interface Game {
   id: string
   name: string
+  description: string | null
   mode: GameMode
   sort_order: number
   bg_url: string | null

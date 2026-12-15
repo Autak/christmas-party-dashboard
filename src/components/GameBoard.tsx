@@ -11,6 +11,7 @@ interface Props {
   games: Game[]
   activeGameId: string | null
   onSelectGame: (id: string) => void
+  onShowIntro: () => void
   players: Player[]
   rounds: Round[]
   rewards: ListItem[]
@@ -29,6 +30,7 @@ export default function GameBoard({
   games,
   activeGameId,
   onSelectGame,
+  onShowIntro,
   players,
   rounds,
   rewards,
@@ -199,13 +201,17 @@ export default function GameBoard({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-3xl font-black">{game.name}</h3>
-              <p className="text-white/70">
+              {game.description && <p className="mt-1 whitespace-pre-line text-base text-white/90">{game.description}</p>}
+              <p className="mt-1 text-white/70">
                 {units.length === 0
                   ? 'Randomize the duos to begin.'
                   : `Tap ${mode === 'duo' ? 'teams' : 'players'} in finishing order — 1st place first. Tap again to undo.`}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <button className="btn btn-ghost !py-2 text-sm" onClick={onShowIntro}>
+                🎬 Fullscreen
+              </button>
               <button
                 className={`btn !py-2 text-sm ${showBgPicker ? 'btn-gold' : 'btn-ghost'}`}
                 onClick={() => setShowBgPicker((v) => !v)}

@@ -19,6 +19,7 @@ create table if not exists public.players (
 create table if not exists public.games (
   id          uuid primary key default gen_random_uuid(),
   name        text not null,
+  description text,
   mode        text not null default 'solo' check (mode in ('solo', 'duo')),
   sort_order  int  not null default 0,
   bg_url      text,
@@ -26,6 +27,7 @@ create table if not exists public.games (
   bg_color    text,
   created_at  timestamptz not null default now()
 );
+alter table public.games add column if not exists description text;
 alter table public.games add column if not exists bg_url text;
 alter table public.games add column if not exists bg_path text;
 alter table public.games add column if not exists bg_color text;

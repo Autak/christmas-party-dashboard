@@ -54,7 +54,7 @@ export async function addGame(name: string, sortOrder: number): Promise<void> {
 
 export async function updateGame(
   id: string,
-  patch: Partial<Pick<Game, 'name' | 'mode' | 'bg_url' | 'bg_path' | 'bg_color'>>,
+  patch: Partial<Pick<Game, 'name' | 'description' | 'mode' | 'bg_url' | 'bg_path' | 'bg_color'>>,
 ): Promise<void> {
   check(await supabase.from('games').update(patch).eq('id', id))
 }

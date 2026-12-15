@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CheckInModal from './components/CheckInModal'
 import EmoteBackground from './components/EmoteBackground'
 import GameBoard from './components/GameBoard'
+import GameIntroScreen from './components/GameIntroScreen'
 import Leaderboard from './components/Leaderboard'
 import Lobby from './components/Lobby'
 import ResetModal from './components/ResetModal'
@@ -31,7 +32,9 @@ function Dashboard() {
   const [showCheckIn, setShowCheckIn] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showReset, setShowReset] = useState(false)
+  const [showGameIntro, setShowGameIntro] = useState(false)
   const [localGameId, setLocalGameId] = useState<string | null>(null)
+  const prevStateRef = useRef<{ phase: string; gameId: string | null } | null>(null)
 
   // Keep local selected game synced with remote party_state.active_game_id when updated remotely.
   useEffect(() => {
@@ -45,12 +48,27 @@ function Dashboard() {
     return (party.games.find((g) => !playedIds.has(g.id)) ?? party.games[0]).id
   }, [localGameId, party.games, party.rounds])
 
+  // Show the full-screen game intro whenever switching to a game (locally or via Realtime)
+  // or transitioning from Lobby -> Playing.
+  useEffect(() => {
+    if (party.loading) return
+    const prev = prevStateRef.current
+    if (prev && party.phase === 'playing' && effectiveGameId) {
+      if (prev.phase !== 'playing' || (prev.gameId && prev.gameId !== effectiveGameId)) {
+        setShowGameIntro(true)
+      }
+    }
+    if (party.phase !== 'playing') setShowGameIntro(false)
+    prevStateRef.current = { phase: party.phase, gameId: effectiveGameId }
+  }, [party.loading, party.phase, effectiveGameId])
+
   const activeGame =
     party.phase === 'playing' ? party.games.find((g) => g.id === effectiveGameId) ?? null : null
   const customBgCss = resolveGameBgCss(activeGame)
 
   const handleSelectGame = (id: string) => {
     setLocalGameId(id)
+    setShowGameIntro(true)
     setActiveGame(id).catch(() => {})
   }
 
@@ -113,6 +131,7 @@ function Dashboard() {
               games={party.games}
               activeGameId={effectiveGameId}
               onSelectGame={handleSelectGame}
+              onShowIntro={() => setShowGameIntro(true)}
               players={party.players}
               rounds={party.rounds}
               rewards={party.rewards}
@@ -125,6 +144,9 @@ function Dashboard() {
         )}
       </div>
 
+      {showGameIntro && activeGame && (
+        <GameIntroScreen game={activeGame} onContinue={() => setShowGameIntro(false)} />
+      )}
       {showCheckIn && (
         <CheckInModal
           onClose={() => setShowCheckIn(false)}
