@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import CheckInModal from './components/CheckInModal'
 import EmoteBackground from './components/EmoteBackground'
 import GameBoard from './components/GameBoard'
@@ -7,6 +7,8 @@ import Lobby from './components/Lobby'
 import ResetModal from './components/ResetModal'
 import SettingsModal from './components/SettingsModal'
 import { usePartyData } from './hooks/usePartyData'
+import { setActiveGame } from './lib/api'
+import { resolveGameBgCss } from './lib/backgrounds'
 import { isConfigured } from './lib/supabase'
 
 function SetupNotice() {
@@ -29,9 +31,50 @@ function Dashboard() {
   const [showCheckIn, setShowCheckIn] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showReset, setShowReset] = useState(false)
+  const [localGameId, setLocalGameId] = useState<string | null>(null)
+
+  // Keep local selected game synced with remote party_state.active_game_id when updated remotely.
+  useEffect(() => {
+    if (party.activeGameId) setLocalGameId(party.activeGameId)
+  }, [party.activeGameId])
+
+  const effectiveGameId = useMemo(() => {
+    if (localGameId && party.games.some((g) => g.id === localGameId)) return localGameId
+    if (!party.games.length) return null
+    const playedIds = new Set(party.rounds.map((r) => r.game_id).filter(Boolean))
+    return (party.games.find((g) => !playedIds.has(g.id)) ?? party.games[0]).id
+  }, [localGameId, party.games, party.rounds])
+
+  const activeGame =
+    party.phase === 'playing' ? party.games.find((g) => g.id === effectiveGameId) ?? null : null
+  const customBgCss = resolveGameBgCss(activeGame)
+
+  const handleSelectGame = (id: string) => {
+    setLocalGameId(id)
+    setActiveGame(id).catch(() => {})
+  }
 
   return (
     <div className="relative min-h-screen">
+      {/* Per-game customizable background layer (behind floating emotes & panels) */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0 transition-all duration-500"
+        style={
+          activeGame?.bg_url
+            ? {
+                backgroundImage: `url(${activeGame.bg_url})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : customBgCss
+              ? { background: customBgCss }
+              : undefined
+        }
+        aria-hidden
+      >
+        {activeGame?.bg_url && <div className="absolute inset-0 bg-black/45" />}
+      </div>
+
       <EmoteBackground players={party.players} />
 
       <div className="relative z-10 flex min-h-screen flex-col gap-6 p-4 md:p-6">
@@ -68,6 +111,8 @@ function Dashboard() {
           <main className="grid flex-1 gap-6 lg:grid-cols-[2fr_1fr]">
             <GameBoard
               games={party.games}
+              activeGameId={effectiveGameId}
+              onSelectGame={handleSelectGame}
               players={party.players}
               rounds={party.rounds}
               rewards={party.rewards}

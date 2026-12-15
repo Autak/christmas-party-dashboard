@@ -14,6 +14,9 @@ export interface Game {
   name: string
   mode: GameMode
   sort_order: number
+  bg_url: string | null
+  bg_path: string | null
+  bg_color: string | null
 }
 
 export interface Round {
@@ -52,6 +55,7 @@ export interface RankedUnit {
 }
 
 export interface RoundResult {
+  roundId: string
   gameName: string
   mode: GameMode
   ranking: RankedUnit[]

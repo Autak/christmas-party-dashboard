@@ -21,8 +21,14 @@ create table if not exists public.games (
   name        text not null,
   mode        text not null default 'solo' check (mode in ('solo', 'duo')),
   sort_order  int  not null default 0,
+  bg_url      text,
+  bg_path     text,
+  bg_color    text,
   created_at  timestamptz not null default now()
 );
+alter table public.games add column if not exists bg_url text;
+alter table public.games add column if not exists bg_path text;
+alter table public.games add column if not exists bg_color text;
 
 create table if not exists public.rounds (
   id          uuid primary key default gen_random_uuid(),
@@ -58,12 +64,14 @@ create table if not exists public.dares (
   created_at  timestamptz not null default now()
 );
 
--- Single-row table holding the party phase (lobby / playing)
+-- Single-row table holding the party phase (lobby / playing) and active game
 create table if not exists public.party_state (
-  id          int primary key default 1 check (id = 1),
-  phase       text not null default 'lobby' check (phase in ('lobby', 'playing')),
-  updated_at  timestamptz not null default now()
+  id              int primary key default 1 check (id = 1),
+  phase           text not null default 'lobby' check (phase in ('lobby', 'playing')),
+  active_game_id  uuid references public.games(id) on delete set null,
+  updated_at      timestamptz not null default now()
 );
+alter table public.party_state add column if not exists active_game_id uuid references public.games(id) on delete set null;
 insert into public.party_state (id) values (1) on conflict (id) do nothing;
 
 -- ---------- Seed data (only when empty) ----------
@@ -132,10 +140,12 @@ begin
   end loop;
 end $$;
 
--- ---------- Storage bucket for player photos ----------
+-- ---------- Storage buckets for player photos & game backgrounds ----------
 
 insert into storage.buckets (id, name, public)
-values ('player-photos', 'player-photos', true)
+values
+  ('player-photos', 'player-photos', true),
+  ('game-backgrounds', 'game-backgrounds', true)
 on conflict (id) do update set public = true;
 
 drop policy if exists "party_photos_select" on storage.objects;
@@ -144,10 +154,12 @@ drop policy if exists "party_photos_update" on storage.objects;
 drop policy if exists "party_photos_delete" on storage.objects;
 
 create policy "party_photos_select" on storage.objects
-  for select to anon, authenticated using (bucket_id = 'player-photos');
+  for select to anon, authenticated using (bucket_id in ('player-photos', 'game-backgrounds'));
 create policy "party_photos_insert" on storage.objects
-  for insert to anon, authenticated with check (bucket_id = 'player-photos');
+  for insert to anon, authenticated with check (bucket_id in ('player-photos', 'game-backgrounds'));
 create policy "party_photos_update" on storage.objects
-  for update to anon, authenticated using (bucket_id = 'player-photos');
+  for update to anon, authenticated
+  using (bucket_id in ('player-photos', 'game-backgrounds'))
+  with check (bucket_id in ('player-photos', 'game-backgrounds'));
 create policy "party_photos_delete" on storage.objects
-  for delete to anon, authenticated using (bucket_id = 'player-photos');
+  for delete to anon, authenticated using (bucket_id in ('player-photos', 'game-backgrounds'));

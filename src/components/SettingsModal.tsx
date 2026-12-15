@@ -8,6 +8,7 @@ import {
   updateListItem,
 } from '../lib/api'
 import type { Game, GameMode, ListItem, ListTable } from '../lib/types'
+import GameBackgroundPicker from './GameBackgroundPicker'
 import Modal from './Modal'
 
 type Tab = 'games' | ListTable
@@ -35,34 +36,40 @@ function GamesEditor({ games, onChanged }: { games: Game[]; onChanged: () => voi
     run(() => addGame(`Game ${games.length + 1}`, Math.max(0, ...games.map((g) => g.sort_order)) + 1), onChanged)
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {games.map((g) => (
-        <div key={g.id} className="flex items-center gap-2">
-          <input
-            className="input text-lg"
-            defaultValue={g.name}
-            onBlur={(e) => {
-              const name = e.target.value.trim()
-              if (name && name !== g.name) run(() => updateGame(g.id, { name }), onChanged)
-              else e.target.value = g.name
-            }}
-            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          />
-          <select
-            className="input !w-36"
-            value={g.mode}
-            onChange={(e) => run(() => updateGame(g.id, { mode: e.target.value as GameMode }), onChanged)}
-          >
-            <option value="solo" className="text-black">🙋 Solo</option>
-            <option value="duo" className="text-black">👯 Duos</option>
-          </select>
-          <button
-            className="btn btn-ghost !px-3"
-            aria-label={`Delete ${g.name}`}
-            onClick={() => confirm(`Delete "${g.name}"?`) && run(() => deleteGame(g.id), onChanged)}
-          >
-            🗑️
-          </button>
+        <div key={g.id} className="space-y-2 rounded-2xl bg-white/5 p-3">
+          <div className="flex items-center gap-2">
+            <input
+              className="input text-lg"
+              defaultValue={g.name}
+              onBlur={(e) => {
+                const name = e.target.value.trim()
+                if (name && name !== g.name) run(() => updateGame(g.id, { name }), onChanged)
+                else e.target.value = g.name
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+            <select
+              className="input !w-36"
+              value={g.mode}
+              onChange={(e) => run(() => updateGame(g.id, { mode: e.target.value as GameMode }), onChanged)}
+            >
+              <option value="solo" className="text-black">🙋 Solo</option>
+              <option value="duo" className="text-black">👯 Duos</option>
+            </select>
+            <button
+              className="btn btn-ghost !px-3"
+              aria-label={`Delete ${g.name}`}
+              onClick={() => confirm(`Delete "${g.name}"?`) && run(() => deleteGame(g), onChanged)}
+            >
+              🗑️
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pl-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-white/60">Background:</span>
+            <GameBackgroundPicker game={g} onChanged={onChanged} />
+          </div>
         </div>
       ))}
       <button className="btn btn-red mt-2" onClick={add}>
@@ -130,7 +137,7 @@ export default function SettingsModal({ games, rewards, dares, initialTab = 'gam
   const [tab, setTab] = useState<Tab>(initialTab)
 
   return (
-    <Modal title="⚙️ Games & Lists" onClose={onClose}>
+    <Modal title="⚙️ Games & Lists" onClose={onClose} wide={tab === 'games'}>
       <div className="mb-4 flex gap-2">
         {TABS.map((t) => (
           <button

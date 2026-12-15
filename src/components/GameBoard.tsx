@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { saveRound } from '../lib/api'
-import { linearPoints, pickRandom, randomDuos } from '../lib/scoring'
+import { saveRound, updateRound } from '../lib/api'
+import { getPreset } from '../lib/backgrounds'
+import { linearPoints, pickNext, randomDuos } from '../lib/scoring'
 import type { Game, ListItem, Player, RankedUnit, Round, RoundResult, Unit } from '../lib/types'
 import Avatar from './Avatar'
+import GameBackgroundPicker from './GameBackgroundPicker'
 import RoundResults from './RoundResults'
 
 interface Props {
   games: Game[]
+  activeGameId: string | null
+  onSelectGame: (id: string) => void
   players: Player[]
   rounds: Round[]
   rewards: ListItem[]
@@ -21,34 +25,41 @@ function ordinal(n: number) {
   return n + (s[(v - 20) % 10] || s[v] || s[0])
 }
 
-export default function GameBoard({ games, players, rounds, rewards, dares, onSaved, onEditGames }: Props) {
+export default function GameBoard({
+  games,
+  activeGameId,
+  onSelectGame,
+  players,
+  rounds,
+  rewards,
+  dares,
+  onSaved,
+  onEditGames,
+}: Props) {
   const playedCount = useMemo(() => {
     const m = new Map<string, number>()
     for (const r of rounds) if (r.game_id) m.set(r.game_id, (m.get(r.game_id) ?? 0) + 1)
     return m
   }, [rounds])
 
-  const [gameId, setGameId] = useState<string | null>(null)
-  const game = games.find((g) => g.id === gameId) ?? null
+  const game = games.find((g) => g.id === activeGameId) ?? null
   const mode = game?.mode ?? 'solo'
 
   const [units, setUnits] = useState<Unit[]>([])
   const [order, setOrder] = useState<number[]>([]) // indices into units, in finishing order
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<RoundResult | null>(null)
-
-  // Default selection: first game not played yet.
-  useEffect(() => {
-    if (game || !games.length) return
-    setGameId((games.find((g) => !playedCount.get(g.id)) ?? games[0]).id)
-  }, [games, game, playedCount])
+  const [rerolledDares, setRerolledDares] = useState<string[]>([])
+  const [rerolledRewards, setRerolledRewards] = useState<string[]>([])
+  const [showBgPicker, setShowBgPicker] = useState(false)
 
   // Rebuild competing units whenever the game, mode, or roster changes.
   const rosterKey = players.map((p) => p.id).join(',')
   useEffect(() => {
     setUnits(mode === 'solo' ? players.map((p) => [p]) : [])
     setOrder([])
-  }, [gameId, mode, rosterKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    setShowBgPicker(false)
+  }, [activeGameId, mode, rosterKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const shuffleDuos = () => {
     setUnits(randomDuos(players))
@@ -68,12 +79,23 @@ export default function GameBoard({ games, players, rounds, rewards, dares, onSa
       placement: place + 1,
       points: linearPoints(units.length, place),
     }))
-    const reward = pickRandom(rewards)?.text ?? null
-    const dare = ranking.length > 1 ? pickRandom(dares)?.text ?? null : null
+    const reward = pickNext(
+      rewards,
+      rounds.map((r) => r.reward),
+    )
+    const dare =
+      ranking.length > 1
+        ? pickNext(
+            dares,
+            rounds.map((r) => r.dare),
+          )
+        : null
     setSaving(true)
     try {
-      await saveRound({ game, mode, ranking, reward, dare })
-      setResult({ gameName: game.name, mode, ranking, reward, dare })
+      const roundId = await saveRound({ game, mode, ranking, reward, dare })
+      setRerolledDares(dare ? [dare] : [])
+      setRerolledRewards(reward ? [reward] : [])
+      setResult({ roundId, gameName: game.name, mode, ranking, reward, dare })
       onSaved()
     } catch (e) {
       alert(`Could not save round: ${(e as Error).message}`)
@@ -82,9 +104,41 @@ export default function GameBoard({ games, players, rounds, rewards, dares, onSa
     }
   }
 
+  const rerollDare = async () => {
+    if (!result || dares.length < 2) return
+    const history = [...rounds.map((r) => r.dare), ...rerolledDares]
+    const next = pickNext(dares, history, result.dare)
+    if (!next || next === result.dare) return
+    setResult((prev) => (prev ? { ...prev, dare: next } : prev))
+    setRerolledDares((prev) => [...prev, next])
+    try {
+      await updateRound(result.roundId, { dare: next })
+      onSaved()
+    } catch (e) {
+      alert(`Could not update dare: ${(e as Error).message}`)
+    }
+  }
+
+  const rerollReward = async () => {
+    if (!result || rewards.length < 2) return
+    const history = [...rounds.map((r) => r.reward), ...rerolledRewards]
+    const next = pickNext(rewards, history, result.reward)
+    if (!next || next === result.reward) return
+    setResult((prev) => (prev ? { ...prev, reward: next } : prev))
+    setRerolledRewards((prev) => [...prev, next])
+    try {
+      await updateRound(result.roundId, { reward: next })
+      onSaved()
+    } catch (e) {
+      alert(`Could not update reward: ${(e as Error).message}`)
+    }
+  }
+
   const closeResults = () => {
     setResult(null)
     setOrder([])
+    setRerolledDares([])
+    setRerolledRewards([])
   }
 
   return (
@@ -103,17 +157,33 @@ export default function GameBoard({ games, players, rounds, rewards, dares, onSa
           <div className="flex flex-wrap gap-2">
             {games.map((g) => {
               const played = playedCount.get(g.id) ?? 0
-              const active = g.id === gameId
+              const active = g.id === activeGameId
+              const preset = getPreset(g.bg_color)
               return (
                 <button
                   key={g.id}
-                  onClick={() => setGameId(g.id)}
-                  className={`rounded-2xl px-4 py-2 text-left transition ${
+                  onClick={() => onSelectGame(g.id)}
+                  className={`relative overflow-hidden rounded-2xl px-4 py-2 text-left transition ${
                     active ? 'bg-holly-600 ring-2 ring-gold-400' : 'bg-white/10 hover:bg-white/20'
                   }`}
                 >
-                  <div className="text-lg font-black">{g.name}</div>
-                  <div className="text-xs font-semibold uppercase tracking-wide text-white/70">
+                  {g.bg_url && (
+                    <span
+                      className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-35"
+                      style={{ backgroundImage: `url(${g.bg_url})` }}
+                      aria-hidden
+                    />
+                  )}
+                  <div className="relative flex items-center gap-2 text-lg font-black">
+                    {!g.bg_url && g.bg_color && (
+                      <span
+                        className="inline-block h-3 w-3 shrink-0 rounded-full border border-white/60"
+                        style={{ background: preset ? preset.swatch : g.bg_color }}
+                      />
+                    )}
+                    <span>{g.name}</span>
+                  </div>
+                  <div className="relative text-xs font-semibold uppercase tracking-wide text-white/80">
                     {g.mode === 'duo' ? '👯 Duos' : '🙋 Solo'}
                     {played > 0 && ` · ✓ played${played > 1 ? ` ×${played}` : ''}`}
                   </div>
@@ -135,7 +205,13 @@ export default function GameBoard({ games, players, rounds, rewards, dares, onSa
                   : `Tap ${mode === 'duo' ? 'teams' : 'players'} in finishing order — 1st place first. Tap again to undo.`}
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                className={`btn !py-2 text-sm ${showBgPicker ? 'btn-gold' : 'btn-ghost'}`}
+                onClick={() => setShowBgPicker((v) => !v)}
+              >
+                🖼️ Background
+              </button>
               {mode === 'duo' && (
                 <button className="btn btn-red" onClick={shuffleDuos} disabled={players.length < 2}>
                   🎲 {units.length ? 'Re-shuffle duos' : 'Randomize duos'}
@@ -148,6 +224,13 @@ export default function GameBoard({ games, players, rounds, rewards, dares, onSa
               )}
             </div>
           </div>
+
+          {showBgPicker && (
+            <div className="pop-in flex flex-wrap items-center gap-3 rounded-2xl bg-white/5 p-3">
+              <span className="text-sm font-bold text-white/80">Background for {game.name}:</span>
+              <GameBackgroundPicker game={game} onChanged={onSaved} />
+            </div>
+          )}
 
           {units.length > 0 && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -191,7 +274,16 @@ export default function GameBoard({ games, players, rounds, rewards, dares, onSa
         </div>
       )}
 
-      {result && <RoundResults result={result} onClose={closeResults} />}
+      {result && (
+        <RoundResults
+          result={result}
+          canRerollReward={rewards.length > 1}
+          canRerollDare={dares.length > 1}
+          onRerollReward={rerollReward}
+          onRerollDare={rerollDare}
+          onClose={closeResults}
+        />
+      )}
     </section>
   )
 }

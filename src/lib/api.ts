@@ -1,5 +1,6 @@
-import { PHOTO_BUCKET, supabase } from './supabase'
-import type { Game, GameMode, ListTable, Phase, Player, RankedUnit } from './types'
+import { prepareBackgroundFile } from './backgrounds'
+import { BG_BUCKET, PHOTO_BUCKET, supabase } from './supabase'
+import type { Game, GameMode, ListTable, Phase, Player, RankedUnit, Round } from './types'
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message)
@@ -26,7 +27,7 @@ export async function deletePlayer(player: Player): Promise<void> {
   if (player.photo_path) await supabase.storage.from(PHOTO_BUCKET).remove([player.photo_path])
 }
 
-// ---------- Phase ----------
+// ---------- Party state ----------
 
 export async function setPhase(phase: Phase): Promise<void> {
   check(
@@ -36,18 +37,68 @@ export async function setPhase(phase: Phase): Promise<void> {
   )
 }
 
+export async function setActiveGame(activeGameId: string | null): Promise<void> {
+  check(
+    await supabase
+      .from('party_state')
+      .update({ active_game_id: activeGameId, updated_at: new Date().toISOString() })
+      .eq('id', 1),
+  )
+}
+
 // ---------- Games ----------
 
 export async function addGame(name: string, sortOrder: number): Promise<void> {
   check(await supabase.from('games').insert({ name, mode: 'solo', sort_order: sortOrder }))
 }
 
-export async function updateGame(id: string, patch: Partial<Pick<Game, 'name' | 'mode'>>): Promise<void> {
+export async function updateGame(
+  id: string,
+  patch: Partial<Pick<Game, 'name' | 'mode' | 'bg_url' | 'bg_path' | 'bg_color'>>,
+): Promise<void> {
   check(await supabase.from('games').update(patch).eq('id', id))
 }
 
-export async function deleteGame(id: string): Promise<void> {
-  check(await supabase.from('games').delete().eq('id', id))
+export async function uploadGameBackground(game: Game, file: File): Promise<void> {
+  const { blob, ext, contentType } = await prepareBackgroundFile(file)
+  const path = `${game.id}-${crypto.randomUUID()}.${ext}`
+  check(
+    await supabase.storage
+      .from(BG_BUCKET)
+      .upload(path, blob, { contentType, upsert: false }),
+  )
+  const { data } = supabase.storage.from(BG_BUCKET).getPublicUrl(path)
+  try {
+    check(
+      await supabase
+        .from('games')
+        .update({ bg_url: data.publicUrl, bg_path: path, bg_color: null })
+        .eq('id', game.id),
+    )
+  } catch (e) {
+    await supabase.storage.from(BG_BUCKET).remove([path])
+    throw e
+  }
+  if (game.bg_path) await supabase.storage.from(BG_BUCKET).remove([game.bg_path])
+}
+
+export async function setGameBackgroundColor(game: Game, color: string | null): Promise<void> {
+  check(
+    await supabase
+      .from('games')
+      .update({ bg_color: color, bg_url: null, bg_path: null })
+      .eq('id', game.id),
+  )
+  if (game.bg_path) await supabase.storage.from(BG_BUCKET).remove([game.bg_path])
+}
+
+export async function clearGameBackground(game: Game): Promise<void> {
+  await setGameBackgroundColor(game, null)
+}
+
+export async function deleteGame(game: Game): Promise<void> {
+  check(await supabase.from('games').delete().eq('id', game.id))
+  if (game.bg_path) await supabase.storage.from(BG_BUCKET).remove([game.bg_path])
 }
 
 // ---------- Rewards / Dares ----------
@@ -72,7 +123,7 @@ export async function saveRound(params: {
   ranking: RankedUnit[]
   reward: string | null
   dare: string | null
-}): Promise<void> {
+}): Promise<string> {
   const round = check(
     await supabase
       .from('rounds')
@@ -101,6 +152,14 @@ export async function saveRound(params: {
     await supabase.from('rounds').delete().eq('id', round.id)
     throw new Error(res.error.message)
   }
+  return round.id
+}
+
+export async function updateRound(
+  roundId: string,
+  patch: Partial<Pick<Round, 'reward' | 'dare'>>,
+): Promise<void> {
+  check(await supabase.from('rounds').update(patch).eq('id', roundId))
 }
 
 // ---------- Reset ----------

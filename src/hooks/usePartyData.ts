@@ -10,6 +10,7 @@ export interface PartyData {
   rewards: ListItem[]
   dares: ListItem[]
   phase: Phase
+  activeGameId: string | null
 }
 
 const EMPTY: PartyData = {
@@ -20,6 +21,7 @@ const EMPTY: PartyData = {
   rewards: [],
   dares: [],
   phase: 'lobby',
+  activeGameId: null,
 }
 
 const TABLES = ['players', 'games', 'rounds', 'scores', 'rewards', 'dares', 'party_state']
@@ -38,7 +40,7 @@ export function usePartyData() {
       supabase.from('scores').select('*'),
       supabase.from('rewards').select('id,text').order('created_at'),
       supabase.from('dares').select('id,text').order('created_at'),
-      supabase.from('party_state').select('phase').eq('id', 1).maybeSingle(),
+      supabase.from('party_state').select('phase,active_game_id').eq('id', 1).maybeSingle(),
     ])
     const firstError = [players, games, rounds, scores, rewards, dares, state].find((r) => r.error)?.error
     if (firstError) {
@@ -53,6 +55,7 @@ export function usePartyData() {
         rewards: rewards.data ?? [],
         dares: dares.data ?? [],
         phase: (state.data?.phase as Phase) ?? 'lobby',
+        activeGameId: (state.data?.active_game_id as string | null) ?? null,
       })
     }
     setLoading(false)

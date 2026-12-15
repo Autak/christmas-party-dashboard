@@ -8,3 +8,4 @@ export const isConfigured = Boolean(url && anonKey)
 export const supabase = createClient(url || 'http://localhost:54321', anonKey || 'missing-key')
 
 export const PHOTO_BUCKET = 'player-photos'
+export const BG_BUCKET = 'game-backgrounds'
