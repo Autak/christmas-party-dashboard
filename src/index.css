@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Mountains of Christmas", cursive;
+  --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --color-pine-950: #04170f;
+  --color-pine-900: #072a1b;
+  --color-pine-800: #0b3d27;
+  --color-pine-700: #115636;
+  --color-holly-600: #c81e3a;
+  --color-holly-500: #e23a52;
+  --color-gold-400: #f6c945;
+  --color-gold-300: #fbe08a;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(ellipse at top, rgba(200, 30, 58, 0.35), transparent 60%),
+    radial-gradient(ellipse at bottom, rgba(17, 86, 54, 0.6), transparent 70%),
+    var(--color-pine-950);
+  background-attachment: fixed;
+}
+
+@layer components {
+/* Glass panel used for all cards so content stays readable over the emotes */
+.panel {
+  background: rgba(4, 23, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 1.5rem;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0.65rem 1.4rem;
+  font-weight: 800;
+  transition: transform 0.1s, background-color 0.15s, opacity 0.15s;
+  cursor: pointer;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn-red {
+  background: var(--color-holly-600);
+}
+.btn-red:hover:not(:disabled) {
+  background: var(--color-holly-500);
+}
+.btn-gold {
+  background: var(--color-gold-400);
+  color: var(--color-pine-950);
+}
+.btn-gold:hover:not(:disabled) {
+  background: var(--color-gold-300);
+}
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.1);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.input {
+  width: 100%;
+  border-radius: 0.9rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 0.6rem 0.9rem;
+  color: #fff;
+  outline: none;
+}
+.input:focus {
+  border-color: var(--color-gold-400);
+}
+
+}
+
+/* ---------- Floating emote background ---------- */
+
+@keyframes emote-rise {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(-100vh - 260px));
+  }
+}
+
+@keyframes emote-sway {
+  0%,
+  100% {
+    transform: translateX(calc(var(--sway-x) * -1)) rotate(-10deg) scale(1);
+  }
+  50% {
+    transform: translateX(var(--sway-x)) rotate(10deg) scale(1.08);
+  }
+}
+
+.emote {
+  position: absolute;
+  bottom: -200px;
+  animation: emote-rise var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+
+.emote-inner {
+  animation: emote-sway var(--sway-dur) ease-in-out infinite;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.pop-in {
+  animation: pop-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emote,
+  .emote-inner,
+  .pop-in {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
